@@ -1,0 +1,72 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadMarketKinesisStream",
+      "Effect": "Allow",
+      "Action": [
+        "kinesis:DescribeStream",
+        "kinesis:DescribeStreamSummary",
+        "kinesis:GetRecords",
+        "kinesis:GetShardIterator",
+        "kinesis:ListShards"
+      ],
+      "Resource": "arn:aws:kinesis:ap-southeast-1:366554472163:stream/live-market-anomaly-stream"
+    },
+    {
+      "Sid": "GetArchiveBucketLocation",
+      "Effect": "Allow",
+      "Action": "s3:GetBucketLocation",
+      "Resource": "arn:aws:s3:::live-market-anomaly-366554472163-ap-southeast-1"
+    },
+    {
+      "Sid": "InspectMarketArchiveBucket",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket",
+        "s3:ListBucketMultipartUploads"
+      ],
+      "Resource": "arn:aws:s3:::live-market-anomaly-366554472163-ap-southeast-1",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "market-data",
+            "market-data/*",
+	    "firehose-errors",
+	    "firehose-errors/*"
+          ]
+        }
+      }
+    },
+    {
+      "Sid": "AccessMarketArchiveObjects",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+	"s3:PutObject",
+        "s3:AbortMultipartUpload",
+        "s3:ListMultipartUploadParts"
+      ],
+      "Resource": "arn:aws:s3:::live-market-anomaly-366554472163-ap-southeast-1/market-data/*"
+    },
+    {
+      "Sid": "WriteFirehoseErrorObjects",
+      "Effect": "Allow",
+      "Action": [
+        "s3:PutObject",
+        "s3:AbortMultipartUpload",
+        "s3:ListMultipartUploadParts"
+      ],
+      "Resource": "arn:aws:s3:::live-market-anomaly-366554472163-ap-southeast-1/firehose-errors/*"
+    },
+    {
+      "Sid": "WriteFirehoseCloudWatchLogs",
+      "Effect": "Allow",
+      "Action": [
+        "logs:PutLogEvents",
+        "logs:CreateLogStream"
+      ],
+      "Resource": "arn:aws:logs:ap-southeast-1:366554472163:log-group:/aws/kinesisfirehose/live-market-anomaly-archive:log-stream:*"
+    }
+  ]
+}

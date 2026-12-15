@@ -1,0 +1,36 @@
+﻿# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Environment configuration
+.env
+.env.*
+!.env.example
+
+# IDE
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# AWS and Terraform
+.aws/
+.aws-sam/
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+
+# Local backups and generated test artifacts
+*.bak
+*.gz
+data/firehose-smoke-test.json

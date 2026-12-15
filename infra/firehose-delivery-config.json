@@ -1,0 +1,33 @@
+{
+  "DeliveryStreamName": "live-market-anomaly-archive",
+  "DeliveryStreamType": "KinesisStreamAsSource",
+  "KinesisStreamSourceConfiguration": {
+    "KinesisStreamARN": "arn:aws:kinesis:ap-southeast-1:366554472163:stream/live-market-anomaly-stream",
+    "RoleARN": "arn:aws:iam::366554472163:role/LiveMarketFirehoseRole"
+  },
+  "ExtendedS3DestinationConfiguration": {
+    "RoleARN": "arn:aws:iam::366554472163:role/LiveMarketFirehoseRole",
+    "BucketARN": "arn:aws:s3:::live-market-anomaly-366554472163-ap-southeast-1",
+    "Prefix": "market-data/year=!{timestamp:yyyy}/month=!{timestamp:MM}/day=!{timestamp:dd}/",
+    "ErrorOutputPrefix": "firehose-errors/!{firehose:error-output-type}/",
+    "BufferingHints": {
+      "SizeInMBs": 5,
+      "IntervalInSeconds": 300
+    },
+    "CompressionFormat": "GZIP",
+	"ProcessingConfiguration": {
+	  "Enabled": true,
+	  "Processors": [
+		{
+		  "Type": "AppendDelimiterToRecord",
+		  "Parameters": []
+		}
+	  ]
+	},
+    "CloudWatchLoggingOptions": {
+      "Enabled": true,
+      "LogGroupName": "/aws/kinesisfirehose/live-market-anomaly-archive",
+      "LogStreamName": "S3Delivery"
+    }
+  }
+}
