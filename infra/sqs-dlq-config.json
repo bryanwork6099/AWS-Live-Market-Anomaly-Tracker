@@ -1,0 +1,33 @@
+{
+  "queue_name": "live-market-anomaly-evaluation-dlq",
+  "queue_type": "STANDARD",
+  "fifo_queue": false,
+  "region": "ap-southeast-1",
+  "encryption": {
+    "enabled": true,
+    "type": "SQS_MANAGED",
+    "sqs_managed_sse_enabled": true
+  },
+  "message_retention_period_seconds": 1209600,
+  "visibility_timeout_seconds": 60,
+  "receive_message_wait_time_seconds": 20,
+  "maximum_message_size_bytes": 262144,
+  "access": {
+    "public_access": false,
+    "scheduler_send_message_permission": true,
+    "scheduler_execution_role": "LiveMarketSchedulerExecutionRole"
+  },
+  "queue_access_and_operations": {
+    "queue_creation_authorized": false,
+    "notes": [
+      "This queue is reserved for EventBridge Scheduler failed-invocation delivery.",
+      "The Scheduler execution role requires sqs:SendMessage on this queue.",
+      "Inspect failed invocation messages before taking recovery action.",
+      "Do not automatically replay messages without checking for duplicate evaluation or notification effects.",
+      "SQS-managed encryption avoids requiring a customer-managed KMS key.",
+      "The queue uses a 14-day message retention period.",
+      "The queue uses a 60-second visibility timeout and 20-second long polling.",
+      "The maximum message size is 262144 bytes."
+    ]
+  }
+}

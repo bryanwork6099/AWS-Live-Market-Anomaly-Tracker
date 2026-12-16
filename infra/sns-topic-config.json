@@ -1,0 +1,30 @@
+{
+  "topic_name": "live-market-anomaly-alerts",
+  "topic_type": "STANDARD",
+  "region": "ap-southeast-1",
+  "display_name": "Live Market Anomaly Alerts",
+  "fifo_topic": false,
+  "subscriptions": [],
+  "publisher": {
+    "service": "AWS Lambda",
+    "function_name": "live-market-anomaly-evaluation",
+    "required_action": "sns:Publish"
+  },
+  "encryption": {
+    "status": "DECISION_REQUIRED",
+    "kms_key_arn": null,
+    "notes": "Select and document an encryption approach before topic creation. Do not assume server-side encryption is configured."
+  },
+  "topic_configuration": {
+    "topic_creation_authorized": false,
+    "notes": [
+      "Verify the actual topic ARN after creation.",
+      "Set the evaluation Lambda SNS_TOPIC_ARN environment variable to the verified topic ARN.",
+      "Attach infra/iam/sns-publish-policy.json to the evaluation Lambda execution role only after verifying that its resource ARN matches the actual topic ARN.",
+      "Add only confirmed notification recipients as subscriptions.",
+      "Confirm each subscription endpoint and delivery requirements before enabling notifications.",
+      "Keep the subscription list empty until notification recipients have been explicitly confirmed.",
+      "Restrict publishing permissions to the evaluation Lambda execution role and this topic."
+    ]
+  }
+}

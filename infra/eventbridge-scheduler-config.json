@@ -1,0 +1,48 @@
+{
+  "schedule_name": "live-market-anomaly-evaluation-schedule",
+  "schedule_group": "default",
+  "description": "Periodically invokes the market anomaly evaluation Lambda.",
+  "schedule_expression": "rate(5 minutes)",
+  "schedule_expression_timezone": "UTC",
+  "state": "DISABLED",
+  "flexible_time_window": {
+    "mode": "OFF"
+  },
+  "target": {
+    "type": "AWS_LAMBDA",
+    "function_name": "live-market-anomaly-evaluation",
+    "function_arn": null,
+    "execution_role_name": "LiveMarketSchedulerExecutionRole",
+    "execution_role_arn": null,
+    "input": "{}"
+  },
+  "retry_policy": {
+    "maximum_event_age_in_seconds": 3600,
+    "maximum_retry_attempts": 3
+  },
+  "dead_letter_queue": {
+    "enabled": true,
+    "queue_name": "live-market-anomaly-evaluation-dlq",
+    "queue_arn": null,
+    "message_retention_period_seconds": 1209600
+  },
+  "security": {
+    "scheduler_trust_principal": "scheduler.amazonaws.com",
+    "required_permission": "lambda:InvokeFunction",
+    "permission_scope": "live-market-anomaly-evaluation",
+    "separate_execution_role": true,
+    "least_privilege": true
+  },
+  "activation_controls": {
+    "schedule_enabled": false,
+    "aws_resource_changes_authorized": false,
+    "enable_only_after": [
+      "Evaluation Lambda deployed and tested.",
+      "Scheduler execution role created and validated.",
+      "Lambda invocation permission verified.",
+      "SQS dead-letter queue created.",
+      "Scheduler role granted permission to send messages to the DLQ.",
+      "Retry and dead-letter behavior reviewed."
+    ]
+  }
+}

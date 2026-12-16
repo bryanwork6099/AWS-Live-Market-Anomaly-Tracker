@@ -614,3 +614,239 @@ def test_candle_version_conflict_retries_successfully(
     assert final_candle["close_price"] == Decimal("50000.25")
     assert final_candle["base_volume"] == Decimal("0.035")
     assert final_candle["quote_volume"] == Decimal("1748.00375")
+
+def test_get_recent_candles_returns_deserialized_items():
+    from src.processing.dynamodb_store import (
+        get_recent_candles,
+        serialize_item
+    )
+
+    candle = {
+        "PK": "SYMBOL#BTCUSDT",
+        "SK": "WINDOW#2026-12-15T10:00:00Z",
+        "close_price": Decimal("50000"),
+        "base_volume": Decimal("1.5"),
+        "trade_count": 10
+    }
+
+    client = MagicMock()
+    client.query.return_value = {
+        "Items": [serialize_item(candle)]
+    }
+
+    result = get_recent_candles(
+        client,
+        "live-market-anomaly-state",
+        "BTCUSDT",
+        limit=60
+    )
+
+    assert result == [candle]
+
+    client.query.assert_called_once()
+
+    query_args = client.query.call_args.kwargs
+
+    assert query_args["TableName"] == "live-market-anomaly-state"
+    assert query_args["ScanIndexForward"] is False
+    assert query_args["Limit"] == 60
+
+
+def test_get_recent_candles_returns_empty_list():
+    from src.processing.dynamodb_store import get_recent_candles
+
+    client = MagicMock()
+    client.query.return_value = {"Items": []}
+
+    result = get_recent_candles(
+        client,
+        "live-market-anomaly-state",
+        "BTCUSDT"
+    )
+
+    assert result == []
+
+
+@pytest.mark.parametrize(
+    "symbol,limit",
+    [
+        ("", 60),
+        ("BTCUSDT", 0),
+        ("BTCUSDT", 1001),
+        ("BTCUSDT", True),
+    ]
+)
+def test_get_recent_candles_rejects_invalid_arguments(
+    symbol,
+    limit
+):
+    from src.processing.dynamodb_store import get_recent_candles
+
+    client = MagicMock()
+
+    with pytest.raises(ValueError):
+        get_recent_candles(
+            client,
+            "live-market-anomaly-state",
+            symbol,
+            limit
+        )
+
+    client.query.assert_not_called()
+
+
+def test_get_mature_candles_excludes_exact_deadline():
+    from src.processing.dynamodb_store import (
+        get_mature_candles,
+    )
+
+    candle_start = datetime(
+        2026, 12, 15, 12, 0, tzinfo=timezone.utc
+    )
+    exact_deadline = int(candle_start.timestamp()) + 360
+
+    client = MagicMock()
+    client.query.return_value = {"Items": []}
+
+    result = get_mature_candles(
+        client,
+        "live-market-anomaly-state",
+        "BTCUSDT",
+        now_epoch=exact_deadline
+    )
+
+    assert result == []
+
+    query_args = client.query.call_args.kwargs
+    assert query_args["ScanIndexForward"] is True
+    assert query_args["ExpressionAttributeValues"]
+
+
+def test_get_mature_candles_includes_candle_after_deadline():
+    from src.processing.dynamodb_store import (
+        get_mature_candles,
+        serialize_item,
+    )
+
+    candle = {
+        "PK": "SYMBOL#BTCUSDT",
+        "SK": "WINDOW#2026-12-15T12:00:00Z",
+        "close_price": Decimal("50000"),
+        "base_volume": Decimal("1.5"),
+        "trade_count": 10
+    }
+
+    candle_start = datetime(
+        2026, 12, 15, 12, 0, tzinfo=timezone.utc
+    )
+    after_deadline = int(candle_start.timestamp()) + 361
+
+    client = MagicMock()
+    client.query.return_value = {
+        "Items": [serialize_item(candle)]
+    }
+
+    result = get_mature_candles(
+        client,
+        "live-market-anomaly-state",
+        "BTCUSDT",
+        now_epoch=after_deadline
+    )
+
+    assert result == [candle]
+
+
+def test_get_mature_candles_handles_pagination():
+    from src.processing.dynamodb_store import (
+        get_mature_candles,
+        serialize_item,
+    )
+
+    earlier_candle = {
+        "PK": "SYMBOL#BTCUSDT",
+        "SK": "WINDOW#2026-12-15T11:59:00Z",
+        "close_price": Decimal("49900"),
+        "base_volume": Decimal("1.0")
+    }
+
+    later_candle = {
+        "PK": "SYMBOL#BTCUSDT",
+        "SK": "WINDOW#2026-12-15T12:00:00Z",
+        "close_price": Decimal("50000"),
+        "base_volume": Decimal("1.5")
+    }
+
+    client = MagicMock()
+    client.query.side_effect = [
+        {
+            "Items": [serialize_item(earlier_candle)],
+            "LastEvaluatedKey": {
+                "PK": {"S": "SYMBOL#BTCUSDT"},
+                "SK": {"S": "WINDOW#2026-12-15T11:59:00Z"}
+            }
+        },
+        {
+            "Items": [serialize_item(later_candle)]
+        }
+    ]
+
+    candle_start = datetime(
+        2026, 12, 15, 12, 0, tzinfo=timezone.utc
+    )
+
+    result = get_mature_candles(
+        client,
+        "live-market-anomaly-state",
+        "BTCUSDT",
+        now_epoch=int(candle_start.timestamp()) + 361,
+        page_size=1
+    )
+
+    assert result == [earlier_candle, later_candle]
+    assert client.query.call_count == 2
+
+    second_query = client.query.call_args_list[1].kwargs
+    assert "ExclusiveStartKey" in second_query
+
+def test_get_mature_candles_uses_inclusive_cursor():
+    from src.processing.dynamodb_store import get_mature_candles
+
+    client = MagicMock()
+    client.query.return_value = {"Items": []}
+
+    get_mature_candles(
+        client,
+        "live-market-anomaly-state",
+        "BTCUSDT",
+        now_epoch=1797336361,
+        after_candle_start="2026-12-15T12:00:00Z"
+    )
+
+    query_args = client.query.call_args.kwargs
+    values = query_args["ExpressionAttributeValues"]
+
+    assert values[":first_window"]["S"] == (
+        "WINDOW#2026-12-15T12:00:00Z"
+    )
+    assert query_args["ScanIndexForward"] is True
+
+
+@pytest.mark.parametrize(
+    "cursor",
+    ["", "   ", 123]
+)
+def test_get_mature_candles_rejects_invalid_cursor(cursor):
+    from src.processing.dynamodb_store import get_mature_candles
+
+    client = MagicMock()
+
+    with pytest.raises(ValueError):
+        get_mature_candles(
+            client,
+            "live-market-anomaly-state",
+            "BTCUSDT",
+            now_epoch=1797336361,
+            after_candle_start=cursor
+        )
+
+    client.query.assert_not_called()

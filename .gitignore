@@ -34,3 +34,24 @@ terraform.tfvars
 *.bak
 *.gz
 data/firehose-smoke-test.json
+
+build/
+
+# Generated frontend and local build output
+frontend/node_modules/
+frontend/dist/
+.build/
+
+# Local runtime logs
+logs/
+
+# Generated Lambda deployment packages
+*.zip
+
+# Temporary AWS CLI test/query artifacts
+*-query*.json
+*-filter.json
+*-response.json
+*-event.json
+scheduler-target.json
+scheduler-flexible-window.json

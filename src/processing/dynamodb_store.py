@@ -32,6 +32,192 @@ def deserialize_item(item: dict) -> dict:
         for key, value in item.items()
     }
 
+def get_recent_candles(
+    dynamodb_client,
+    table_name: str,
+    symbol: str,
+    limit: int = 60
+) -> list[dict]:
+    """Retrieve the most recent minute candles for a market symbol."""
+
+    if not isinstance(symbol, str) or not symbol.strip():
+        raise ValueError("Symbol must be a non-empty string.")
+
+    if (
+        isinstance(limit, bool)
+        or not isinstance(limit, int)
+        or limit < 1
+        or limit > 1000
+    ):
+        raise ValueError("Limit must be an integer between 1 and 1000.")
+
+    response = dynamodb_client.query(
+        TableName=table_name,
+        KeyConditionExpression=(
+            "PK = :pk AND begins_with(SK, :window_prefix)"
+        ),
+        ExpressionAttributeValues=serialize_item({
+            ":pk": f"SYMBOL#{symbol.strip().upper()}",
+            ":window_prefix": "WINDOW#"
+        }),
+        ScanIndexForward=False,
+        Limit=limit
+    )
+
+    return [
+        deserialize_item(item)
+        for item in response.get("Items", [])
+    ]
+
+
+def get_mature_candles(
+    dynamodb_client,
+    table_name: str,
+    symbol: str,
+    now_epoch: int | None = None,
+    page_size: int = 100,
+    after_candle_start: str | None = None
+) -> list[dict]:
+    """Retrieve all candles whose allowed-lateness deadline has passed."""
+
+    if not isinstance(symbol, str) or not symbol.strip():
+        raise ValueError("Symbol must be a non-empty string.")
+
+    if (
+        isinstance(page_size, bool)
+        or not isinstance(page_size, int)
+        or page_size < 1
+        or page_size > 1000
+    ):
+        raise ValueError("Page size must be between 1 and 1000.")
+
+    if now_epoch is None:
+        now_epoch = int(time.time())
+
+    if (
+        isinstance(now_epoch, bool)
+        or not isinstance(now_epoch, int)
+        or now_epoch < 0
+    ):
+        raise ValueError("Current epoch must be a non-negative integer.")
+
+    # A candle is mature only when:
+    # candle_start + 60 seconds + allowed lateness < now.
+    latest_eligible_epoch = (
+        (now_epoch - 60 - ALLOWED_LATENESS_SECONDS - 1) // 60
+    ) * 60
+
+    latest_eligible_time = datetime.fromtimestamp(
+        latest_eligible_epoch,
+        tz=timezone.utc
+    ).strftime("%Y-%m-%dT%H:%M:00Z")
+
+    if after_candle_start is not None:
+        if (
+            not isinstance(after_candle_start, str)
+            or not after_candle_start.strip()
+        ):
+            raise ValueError(
+                "after_candle_start must be a non-empty timestamp."
+            )
+
+        first_window = f"WINDOW#{after_candle_start}"
+    else:
+        first_window = "WINDOW#0000"
+
+    query_args = {
+        "TableName": table_name,
+        "KeyConditionExpression": (
+            "PK = :pk AND SK BETWEEN :first_window AND :last_window"
+        ),
+        "ExpressionAttributeValues": serialize_item({
+            ":pk": f"SYMBOL#{symbol.strip().upper()}",
+            ":first_window": first_window,
+            ":last_window": f"WINDOW#{latest_eligible_time}"
+        }),
+        "ScanIndexForward": True,
+        "Limit": page_size
+    }
+
+    candles = []
+
+    while True:
+        response = dynamodb_client.query(**query_args)
+
+        candles.extend(
+            deserialize_item(item)
+            for item in response.get("Items", [])
+        )
+
+        last_key = response.get("LastEvaluatedKey")
+
+        if not last_key:
+            break
+
+        query_args["ExclusiveStartKey"] = last_key
+
+    return candles
+
+
+
+def get_candles_before(
+    dynamodb_client,
+    table_name: str,
+    symbol: str,
+    before_candle_start: str,
+    limit: int = 60
+) -> list[dict]:
+    """Retrieve the latest candles strictly before a timestamp."""
+
+    if not isinstance(symbol, str) or not symbol.strip():
+        raise ValueError("Symbol must be a non-empty string.")
+
+    if (
+        not isinstance(before_candle_start, str)
+        or not before_candle_start.strip()
+    ):
+        raise ValueError("Timestamp must be a non-empty string.")
+
+    if (
+        isinstance(limit, bool)
+        or not isinstance(limit, int)
+        or limit < 1
+        or limit > 1000
+    ):
+        raise ValueError("Limit must be between 1 and 1000.")
+
+    try:
+        before_time = datetime.fromisoformat(
+            before_candle_start.replace("Z", "+00:00")
+        )
+    except ValueError as error:
+        raise ValueError("Invalid candle timestamp.") from error
+
+    if before_time.tzinfo is None:
+        raise ValueError("Candle timestamp must include timezone.")
+
+    exclusive_upper_bound = (
+        before_time.astimezone(timezone.utc) - timedelta(minutes=1)
+    ).strftime("%Y-%m-%dT%H:%M:00Z")
+
+    response = dynamodb_client.query(
+        TableName=table_name,
+        KeyConditionExpression=(
+            "PK = :pk AND SK BETWEEN :first_window AND :last_window"
+        ),
+        ExpressionAttributeValues=serialize_item({
+            ":pk": f"SYMBOL#{symbol.strip().upper()}",
+            ":first_window": "WINDOW#0000",
+            ":last_window": f"WINDOW#{exclusive_upper_bound}"
+        }),
+        ScanIndexForward=False,
+        Limit=limit
+    )
+
+    return [
+        deserialize_item(item)
+        for item in response.get("Items", [])
+    ]
 
 def parse_trade_time(trade_time: str) -> datetime:
     """Parse a timezone-aware trade timestamp and normalize it to UTC."""

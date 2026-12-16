@@ -1,0 +1,95 @@
+{
+  "project": "aws-live-market-anomaly-tracker",
+  "region": "ap-southeast-1",
+  "functions": {
+    "ingestion": {
+      "function_name": "live-market-anomaly-ingestion",
+      "runtime": "python3.15",
+      "architecture": "x86_64",
+      "handler": "src.processing.lambda_function.lambda_handler",
+      "package": "ingestion-lambda.zip",
+      "memory_size": 256,
+      "timeout": 30,
+      "environment": {
+        "DYNAMODB_TABLE_NAME": "live-market-anomaly-state"
+      },
+      "execution_role": {
+        "trust_policy": "infra/iam/lambda-trust-policy.json",
+        "permission_policies": [
+          "infra/iam/ingestion-dynamodb-policy.json",
+          "infra/iam/kinesis-read-policy.json",
+          "infra/iam/ingestion-logging-policy.json"
+        ]
+      },
+      "event_source_mapping": {
+        "source_type": "kinesis",
+        "stream_name": "live-market-anomaly-stream",
+        "starting_position": "LATEST",
+        "batch_size": 100,
+        "maximum_batching_window_seconds": 5,
+        "function_response_types": [
+          "ReportBatchItemFailures"
+        ],
+        "parallelization_factor": 1,
+        "enabled": false
+      }
+    },
+    "evaluation": {
+      "function_name": "live-market-anomaly-evaluation",
+      "runtime": "python3.15",
+      "architecture": "x86_64",
+      "handler": "src.processing.evaluation_handler.lambda_handler",
+      "package": "evaluation-lambda.zip",
+      "memory_size": 256,
+      "timeout": 120,
+      "reserved_concurrent_executions": 1,
+      "environment": {
+        "DYNAMODB_TABLE_NAME": "live-market-anomaly-state",
+        "MARKET_SYMBOLS": "BTCUSDT,ETHUSDT,SOLUSDT",
+        "PRICE_CHANGE_THRESHOLD_PERCENT": "3.0",
+        "Z_SCORE_THRESHOLD": "3.0",
+        "VOLUME_ANOMALY_MULTIPLIER": "3.0",
+        "MINIMUM_HISTORY_POINTS": "5",
+        "ANOMALY_WINDOW_MINUTES": "5",
+        "SNS_TOPIC_ARN": "arn:aws:sns:ap-southeast-1:366554472163:live-market-anomaly-alerts"
+      },
+      "execution_role": {
+        "trust_policy": "infra/iam/lambda-trust-policy.json",
+        "permission_policies": [
+          "infra/iam/dynamodb-state-policy.json",
+          "infra/iam/evaluation-logging-policy.json"
+        ],
+        "conditional_permission_policies": [
+          "infra/iam/sns-publish-policy.json"
+        ]
+      },
+      "schedule": {
+        "schedule_expression": "rate(5 minutes)",
+        "flexible_time_window": "OFF",
+        "enabled": false,
+        "execution_role_trust_policy": "scheduler.amazonaws.com",
+        "target_permission": "lambda:InvokeFunction",
+        "dead_letter_queue": "live-market-anomaly-evaluation-dlq"
+      }
+    }
+  },
+  "configuration_notes": {
+    "aws_resource_changes_authorized": true,
+    "packages_require_linux_compatible_native_dependencies": false,
+    "notes": [
+      "Deployment package paths are relative to the repository root.",
+      "Create CloudWatch log groups before deploying functions.",
+      "Use separate IAM execution roles for ingestion and evaluation.",
+      "Use the exact Kinesis stream ARN when creating the event source mapping.",
+      "The ingestion handler requires ReportBatchItemFailures.",
+      "LATEST avoids replaying historical records using the previous event schema.",
+      "Keep the Kinesis event source mapping disabled until deployment is approved.",
+      "Create a dedicated Scheduler execution role before configuring the evaluation schedule.",
+      "Scheduler invokes Lambda asynchronously by default.",
+      "Configure SNS_TOPIC_ARN only after the notification topic exists.",
+      "Keep the evaluation schedule disabled until deployment and integration testing are approved.",
+      "The Scheduler dead-letter queue must exist and its permissions must be configured before enabling the schedule.",
+      "Attach the SNS publishing policy only after the SNS topic exists and its ARN has been verified."
+    ]
+  }
+}
