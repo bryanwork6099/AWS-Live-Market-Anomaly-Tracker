@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "aws-amplify": "^6.22.3",
+    "lightweight-charts": "^5.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

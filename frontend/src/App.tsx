@@ -12,6 +12,7 @@ import {
   type MarketSummaryResponse,
   type SystemHealthResponse,
 } from './api'
+import MarketChart from './MarketChart'
 import './App.css'
 
 function numeric(value: unknown): number | null {
@@ -186,23 +187,7 @@ function App() {
     0,
   )
 
-  const chartValues = candles
-    .map((candle) => numeric(candle.close))
-    .filter((value): value is number => value !== null)
 
-  const chartPoints = chartValues.map((value, index) => {
-    const minimum = Math.min(...chartValues)
-    const maximum = Math.max(...chartValues)
-    const range = maximum - minimum || 1
-
-    const x = chartValues.length > 1
-      ? (index / (chartValues.length - 1)) * 100
-      : 50
-
-    const y = 90 - ((value - minimum) / range) * 80
-
-    return `${x},${y}`
-  }).join(' ')
 
   const high = numeric(latestCandle?.high)
   const low = numeric(latestCandle?.low)
@@ -367,48 +352,13 @@ function App() {
             </div>
 
             <div className="chart-placeholder">
-              {candlesLoading ? (
-                <>
-                  <h3>Loading candle history</h3>
-                  <p>Retrieving verified records from the dashboard API.</p>
-                </>
-              ) : candleError ? (
-                <>
-                  <h3>Unable to load candle history</h3>
-                  <p>{candleError}</p>
-                </>
-              ) : chartValues.length > 1 ? (
-                <div className="chart-visual">
-                  <svg
-                    viewBox="0 0 100 100"
-                    role="img"
-                    aria-label={`${selectedSymbol} historical closing prices`}
-                    preserveAspectRatio="none"
-                  >
-                    <polyline
-                      points={chartPoints}
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.5"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  </svg>
-                  <div className="chart-range">
-                    <span>Low: {formatPrice(Math.min(...chartValues))}</span>
-                    <span>High: {formatPrice(Math.max(...chartValues))}</span>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <div className="chart-placeholder-icon">▦</div>
-                  <h3>No candle history available</h3>
-                  <p>
-                    Historical prices will appear when verified market
-                    records are available from the ingestion pipeline.
-                  </p>
-                  <span className="chart-symbol">{selectedSymbol}</span>
-                </>
-              )}
+              <MarketChart
+                symbol={selectedSymbol}
+                candles={candles}
+                evaluations={selectedEvaluations}
+                loading={candlesLoading}
+                error={candleError}
+              />
             </div>
             <div className="chart-footer">
               <span>DATA SOURCE: DASHBOARD API</span>
